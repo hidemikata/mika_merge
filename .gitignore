@@ -1,0 +1,30 @@
+# ビルド成果物
+build/
+*.app
+*.zip
+*.icns
+*.o
+*.dSYM/
+
+# Xcode / SwiftPM
+.build/
+.swiftpm/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+
+# macOS
+.DS_Store
+
+# 証明書・認証情報
+*.p12
+*.cer
+*.mobileprovision
+*.provisionprofile
+.env
+.env.*
+
+# エディタ・ツール
+.vscode/
+.idea/
+.claude/
