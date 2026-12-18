@@ -128,27 +128,23 @@ enum BinaryCompare {
         guard isBin else { return false }
 
         let a = NSAlert()
-        let paths = "左: \(left.path)\n右: \(right.path)"
         if le && re {
             do {
                 if try DirComparer.filesEqual(left, right) {
                     a.alertStyle = .informational
                     a.messageText = "バイナリファイルは同一です"
-                    a.informativeText = paths
                 } else {
                     a.alertStyle = .warning
-                    a.messageText = "バイナリファイルの内容が異なります"
-                    a.informativeText = paths + "\n\nバイナリファイルは差分表示に対応していません。"
+                    a.messageText = "バイナリファイルの内容は異なります"
                 }
             } catch {
                 a.alertStyle = .warning
                 a.messageText = "バイナリファイルを比較できませんでした"
-                a.informativeText = paths + "\n\n" + error.localizedDescription
+                a.informativeText = error.localizedDescription
             }
         } else {
             a.alertStyle = .warning
             a.messageText = "バイナリファイルが片側にしか存在しません"
-            a.informativeText = (le ? left.path : right.path) + "\n\nバイナリファイルは差分表示に対応していません。"
         }
         if let window { a.beginSheetModal(for: window) } else { a.runModal() }
         return true
