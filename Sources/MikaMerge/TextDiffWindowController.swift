@@ -6,7 +6,8 @@ final class EscClosableWindow: NSWindow {
 
 final class TextDiffWindowController: NSWindowController, NSWindowDelegate, NSTextViewDelegate, NSTextStorageDelegate {
     final class Side {
-        var url: URL
+        /// nil は無題（新規テキスト差分で貼り付け用に開いた側）
+        var url: URL?
         var existed: Bool
         var savedText: String
         var savedEncoding: TextEncoding
@@ -14,7 +15,7 @@ final class TextDiffWindowController: NSWindowController, NSWindowDelegate, NSTe
         var encoding: TextEncoding
         var eol: EOL
 
-        init(url: URL, loaded: LoadedText) {
+        init(url: URL?, loaded: LoadedText) {
             self.url = url
             existed = loaded.exists
             savedText = loaded.text
@@ -61,11 +62,21 @@ final class TextDiffWindowController: NSWindowController, NSWindowDelegate, NSTe
     private static let font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
     private var baseAttributes: [NSAttributedString.Key: Any] = [:]
 
-    init(leftURL: URL, rightURL: URL, maximized: Bool) throws {
+    convenience init(leftURL: URL, rightURL: URL, maximized: Bool) throws {
         let l = try TextFile.load(leftURL)
         let r = try TextFile.load(rightURL)
-        left = Side(url: leftURL, loaded: l)
-        right = Side(url: rightURL, loaded: r)
+        self.init(left: Side(url: leftURL, loaded: l), right: Side(url: rightURL, loaded: r), maximized: maximized)
+    }
+
+    /// 左右とも空の新規テキスト差分（手動でテキストを貼り付けて比較する）
+    convenience init(untitled: Void) {
+        let empty = LoadedText(text: "", encoding: .utf8, eol: .lf, exists: false)
+        self.init(left: Side(url: nil, loaded: empty), right: Side(url: nil, loaded: empty), maximized: false)
+    }
+
+    private init(left l: Side, right r: Side, maximized: Bool) {
+        left = l
+        right = r
         (leftScroll, leftTV) = TextDiffWindowController.makeTextArea()
         (rightScroll, rightTV) = TextDiffWindowController.makeTextArea()
 
@@ -78,7 +89,7 @@ final class TextDiffWindowController: NSWindowController, NSWindowDelegate, NSTe
         super.init(window: window)
         window.delegate = self
 
-        setupTextViews(leftText: l.text, rightText: r.text)
+        setupTextViews(leftText: l.savedText, rightText: r.savedText)
         buildLayout()
 
         for scroll in [leftScroll, rightScroll] {
@@ -286,14 +297,20 @@ final class TextDiffWindowController: NSWindowController, NSWindowDelegate, NSTe
 
     // MARK: - 状態
 
+    /// 無題側は貼り付け用の一時領域なので未保存扱いにしない（閉じる際に確認しない）
     private func isModified(_ s: Side, _ tv: DiffTextView) -> Bool {
-        s.encoding != s.savedEncoding || s.eol != s.savedEOL || tv.string != s.savedText
+        guard s.url != nil else { return false }
+        return s.encoding != s.savedEncoding || s.eol != s.savedEOL || tv.string != s.savedText
     }
 
     var isModified: Bool { isModified(left, leftTV) || isModified(right, rightTV) }
 
     private func updateTitle() {
-        window?.title = "\(left.url.lastPathComponent) ⇔ \(right.url.lastPathComponent)"
+        if left.url == nil && right.url == nil {
+            window?.title = "新規テキスト差分"
+        } else {
+            window?.title = "\(left.url?.lastPathComponent ?? "無題") ⇔ \(right.url?.lastPathComponent ?? "無題")"
+        }
     }
 
     private func updateHeaders() {
@@ -305,12 +322,19 @@ final class TextDiffWindowController: NSWindowController, NSWindowDelegate, NSTe
         for (side, tv, label, save, enc, eol) in items {
             let mod = isModified(side, tv)
             any = any || mod
-            var text = side.url.path
-            if !side.existed { text = "（存在しません）" + text }
-            label.stringValue = (mod ? "● " : "") + text
-            label.textColor = mod ? .systemOrange : (side.existed ? .labelColor : .secondaryLabelColor)
-            label.toolTip = side.url.path
-            save.isEnabled = mod
+            if let url = side.url {
+                var text = url.path
+                if !side.existed { text = "（存在しません）" + text }
+                label.stringValue = (mod ? "● " : "") + text
+                label.textColor = mod ? .systemOrange : (side.existed ? .labelColor : .secondaryLabelColor)
+                label.toolTip = url.path
+                save.isEnabled = mod
+            } else {
+                label.stringValue = "無題（テキストを貼り付けてください）"
+                label.textColor = .secondaryLabelColor
+                label.toolTip = nil
+                save.isEnabled = !tv.string.isEmpty
+            }
             enc.selectItem(at: side.encoding.rawValue)
             eol.selectItem(at: side.eol.rawValue)
         }
@@ -701,7 +725,7 @@ final class TextDiffWindowController: NSWindowController, NSWindowDelegate, NSTe
         flushDiff()
         let side = isLeft ? left : right
         let tv = isLeft ? leftTV : rightTV
-        let target = newURL ?? side.url
+        guard let target = newURL ?? side.url else { return saveAs(isLeft: isLeft) }
         do {
             let data = try TextFile.encode(tv.string, encoding: side.encoding, eol: side.eol)
             try TextFile.write(data, to: target)
@@ -729,8 +753,12 @@ final class TextDiffWindowController: NSWindowController, NSWindowDelegate, NSTe
         let side = isLeft ? left : right
         let panel = NSSavePanel()
         panel.message = isLeft ? "左側のファイルを名前を付けて保存" : "右側のファイルを名前を付けて保存"
-        panel.directoryURL = side.url.deletingLastPathComponent()
-        panel.nameFieldStringValue = side.url.lastPathComponent
+        if let url = side.url {
+            panel.directoryURL = url.deletingLastPathComponent()
+            panel.nameFieldStringValue = url.lastPathComponent
+        } else {
+            panel.nameFieldStringValue = isLeft ? "左.txt" : "右.txt"
+        }
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let url = panel.url else { return false }
         return save(isLeft: isLeft, to: url)
@@ -741,6 +769,8 @@ final class TextDiffWindowController: NSWindowController, NSWindowDelegate, NSTe
 
     @objc func saveDocument(_ sender: Any?) {
         flushDiff()
+        let focusLeft = window?.firstResponder !== rightTV
+        if (focusLeft ? left : right).url == nil { _ = saveAs(isLeft: focusLeft); return }
         if isModified(left, leftTV) { guard save(isLeft: true) else { return } }
         if isModified(right, rightTV) { save(isLeft: false) }
     }
@@ -760,8 +790,8 @@ final class TextDiffWindowController: NSWindowController, NSWindowDelegate, NSTe
         alert.alertStyle = .warning
         alert.messageText = "変更が保存されていません"
         var lines: [String] = []
-        if dl { lines.append("左: \(left.url.path)") }
-        if dr { lines.append("右: \(right.url.path)") }
+        if dl { lines.append("左: \(left.url?.path ?? "無題")") }
+        if dr { lines.append("右: \(right.url?.path ?? "無題")") }
         alert.informativeText = lines.joined(separator: "\n") + "\n\n変更内容をどうしますか？"
         alert.addButton(withTitle: "上書き保存")
         alert.addButton(withTitle: "名前を付けて保存…")

@@ -147,6 +147,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func newComparison(_ sender: Any?) { showLauncher() }
 
+    @objc func newTextDiff(_ sender: Any?) { present(TextDiffWindowController(untitled: ())) }
+
     @objc func showAbout(_ sender: Any?) {
         let para = NSMutableParagraphStyle()
         para.alignment = .center
@@ -195,6 +197,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ])
         _ = submenu("ファイル", [
             item("新規比較…", #selector(newComparison(_:)), "n", target: self),
+            item("新規テキスト差分", #selector(newTextDiff(_:)), "n", [.command, .shift], target: self),
             .separator(),
             item("保存", #selector(TextDiffWindowController.saveDocument(_:)), "s"),
             item("名前を付けて保存…", #selector(TextDiffWindowController.saveDocumentAs(_:)), "s", [.command, .shift]),
