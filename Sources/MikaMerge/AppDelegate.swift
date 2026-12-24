@@ -147,7 +147,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func newComparison(_ sender: Any?) { showLauncher() }
 
-    @objc func newTextDiff(_ sender: Any?) { present(TextDiffWindowController(untitled: ())) }
+    @objc func newTextDiff(_ sender: Any?) {
+        present(TextDiffWindowController(untitled: ()))
+        launcher?.window?.orderOut(nil)
+    }
 
     @objc func showAbout(_ sender: Any?) {
         let para = NSMutableParagraphStyle()

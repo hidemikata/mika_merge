@@ -93,8 +93,12 @@ final class LauncherWindowController: NSWindowController, NSWindowDelegate, NSTe
         compare.bezelColor = .controlAccentColor
         let buttons = NSStackView(views: [swap, compare])
         buttons.translatesAutoresizingMaskIntoConstraints = false
+        let newText = NSButton(title: "新規テキスト差分", target: AppDelegate.shared,
+                               action: #selector(AppDelegate.newTextDiff(_:)))
+        newText.toolTip = "左右が空の差分ウインドウを開き、テキストを貼り付けて比較します（⇧⌘N）"
+        newText.translatesAutoresizingMaskIntoConstraints = false
 
-        for v in [grid, hint, buttons] as [NSView] { content.addSubview(v) }
+        for v in [grid, hint, buttons, newText] as [NSView] { content.addSubview(v) }
         NSLayoutConstraint.activate([
             grid.topAnchor.constraint(equalTo: content.topAnchor, constant: 20),
             grid.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
@@ -106,6 +110,9 @@ final class LauncherWindowController: NSWindowController, NSWindowDelegate, NSTe
             buttons.topAnchor.constraint(equalTo: hint.bottomAnchor, constant: 14),
             buttons.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
             buttons.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -18),
+            newText.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
+            newText.centerYAnchor.constraint(equalTo: buttons.centerYAnchor),
+            newText.trailingAnchor.constraint(lessThanOrEqualTo: buttons.leadingAnchor, constant: -12),
         ])
         w.center()
     }
